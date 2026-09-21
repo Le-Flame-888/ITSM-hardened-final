@@ -1,4 +1,3 @@
-Bien sûr. Voici une version **entièrement réécrite**, plus professionnelle et cohérente avec l’état réel du projet. J’ai volontairement retiré le mot de passe par défaut, évité les affirmations trop fortes sur la sécurité, ajouté Redis et documenté les limites restantes.
 
 ````markdown
 # SIGAI — Système Intégré de Gestion des Actifs Informatiques
