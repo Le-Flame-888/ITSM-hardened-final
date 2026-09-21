@@ -1,0 +1,22 @@
+# SIGAI Database Backup Cron Configuration
+# Add to crontab with: crontab -e or place in /etc/cron.d/sigai-backup
+
+# Environment variables (adjust paths as needed)
+DB_NAME=sigai
+DB_USER=sigai_user
+DB_HOST=localhost
+DB_PORT=5432
+DB_PASSWORD=your_secure_password_here
+
+# Daily backup at 2:00 AM (server time)
+0 2 * * * /path/to/backend/backup.sh backup >> /var/backups/sigai/cron.log 2>&1
+
+# Weekly backup verification on Sundays at 3:00 AM
+0 3 * * 0 /path/to/backend/backup.sh list >> /var/backups/sigai/cron.log 2>&1
+
+# Monthly cleanup on the 1st of each month at 4:00 AM
+0 4 1 * * /path/to/backend/backup.sh clean >> /var/backups/sigai/cron.log 2>&1
+
+# Alternative: Using systemd timer (recommended for modern systems)
+# Create /etc/systemd/system/sigai-backup.service
+# and /etc/systemd/system/sigai-backup.timer

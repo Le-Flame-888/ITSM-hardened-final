@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alerte Contrat - {{ site_name }}</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .container {
+            background-color: #f9f9f9;
+            border-radius: 8px;
+            padding: 30px;
+        }
+        .header {
+            background-color: #f97316;
+            color: white;
+            padding: 20px;
+            border-radius: 8px 8px 0 0;
+            text-align: center;
+        }
+        .content {
+            background-color: white;
+            padding: 30px;
+            border-radius: 0 0 8px 8px;
+        }
+        .alert-box {
+            background-color: #fee2e2;
+            border-left: 4px solid #ef4444;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 4px;
+        }
+        .button {
+            display: inline-block;
+            background-color: #f97316;
+            color: white;
+            padding: 12px 24px;
+            text-decoration: none;
+            border-radius: 4px;
+            margin: 20px 0;
+        }
+        .footer {
+            text-align: center;
+            font-size: 12px;
+            color: #666;
+            margin-top: 30px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>⚠️ Alerte Contrat</h1>
+        </div>
+        <div class="content">
+            <p>Bonjour {{ user.prenom }} {{ user.nom }},</p>
+            
+            <div class="alert-box">
+                <strong>Contrat arrivant à terme !</strong>
+            </div>
+            
+            <p>Le contrat <strong>{{ notification.metadata.contract_id }}</strong> avec le fournisseur <strong>{{ notification.metadata.fournisseur }}</strong> expire dans <strong>{{ notification.metadata.days_left }} jour{{ notification.metadata.days_left > 1 ? 's' : '' }}</strong>.</p>
+            
+            <p>Veuillez prendre les mesures nécessaires pour renouveler ou résilier ce contrat avant son expiration.</p>
+            
+            <a href="{{ site_url }}/contracts/{{ notification.metadata.contract_id }}" class="button">Voir le Contrat</a>
+            
+            <p>Cordialement,<br>L'équipe {{ site_name }}</p>
+        </div>
+        <div class="footer">
+            <p>Cet email a été envoyé automatiquement. Ne répondez pas à cet email.</p>
+            <p>&copy; {% now "Y" %} {{ site_name }}. Tous droits réservés.</p>
+        </div>
+    </div>
+</body>
+</html>

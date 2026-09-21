@@ -1,0 +1,31 @@
+# Requirements with SHA256 hashes for package integrity verification
+# To install with hash verification: pip install -r requirements-hashes.txt --require-hashes
+# To generate hashes: pip hash <package_name>
+
+# Django
+Django==5.2.16 --hash=sha256:GENERATE_HASH
+djangorestframework==3.15.2 --hash=sha256:GENERATE_HASH
+django-cors-headers==4.4.0 --hash=sha256:GENERATE_HASH
+django-filter==24.3 --hash=sha256:GENERATE_HASH
+python-decouple==3.8 --hash=sha256:GENERATE_HASH
+
+# Authentication & Security
+djangorestframework-simplejwt==5.5.1 --hash=sha256:GENERATE_HASH
+cryptography==48.0.1 --hash=sha256:GENERATE_HASH
+pyotp==2.9.0 --hash=sha256:GENERATE_HASH
+
+# Database
+psycopg2-binary==2.9.9 --hash=sha256:GENERATE_HASH
+
+# Excel Export
+openpyxl==3.1.5 --hash=sha256:GENERATE_HASH
+
+# Development
+python-dotenv==1.2.2 --hash=sha256:GENERATE_HASH
+
+# Security - Supply Chain
+pip-audit==2.7.3 --hash=sha256:GENERATE_HASH
+
+# Note: Replace GENERATE_HASH with actual SHA256 hashes
+# Generate hashes using: pip hash <package_name>==<version>
+# This ensures package integrity and prevents tampered packages

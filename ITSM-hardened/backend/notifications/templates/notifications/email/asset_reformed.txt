@@ -1,0 +1,17 @@
+Réforme d'Équipement - {{ site_name }}
+================================
+
+Bonjour {{ user.prenom }} {{ user.nom }},
+
+ÉQUIPEMENT RÉFORMÉ
+
+{{ notification.message }}
+
+Pour plus de détails, visitez: {{ notification.link }}
+
+Cordialement,
+L'équipe {{ site_name }}
+
+---
+Cet email a été envoyé automatiquement. Ne répondez pas à cet email.
+© {% now "Y" %} {{ site_name }}. Tous droits réservés.

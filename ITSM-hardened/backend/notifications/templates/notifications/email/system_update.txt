@@ -1,0 +1,19 @@
+Mise à jour Système - {{ site_name }}
+===============================
+
+Bonjour {{ user.prenom }} {{ user.nom }},
+
+INFORMATION SYSTÈME
+
+{{ notification.message }}
+
+{% if notification.link %}
+Pour plus de détails, visitez: {{ notification.link }}
+{% endif %}
+
+Cordialement,
+L'équipe {{ site_name }}
+
+---
+Cet email a été envoyé automatiquement. Ne répondez pas à cet email.
+© {% now "Y" %} {{ site_name }}. Tous droits réservés.

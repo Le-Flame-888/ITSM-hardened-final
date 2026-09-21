@@ -1,0 +1,19 @@
+Alerte Contrat - {{ site_name }}
+================================
+
+Bonjour {{ user.prenom }} {{ user.nom }},
+
+ALERTE CONTRAT ARRIVANT À TERME
+
+Le contrat {{ notification.metadata.contract_id }} avec le fournisseur {{ notification.metadata.fournisseur }} expire dans {{ notification.metadata.days_left }} jour{{ notification.metadata.days_left > 1 ? 's' : '' }}.
+
+Veuillez prendre les mesures nécessaires pour renouveler ou résilier ce contrat avant son expiration.
+
+Pour plus de détails, visitez: {{ site_url }}/contracts/{{ notification.metadata.contract_id }}
+
+Cordialement,
+L'équipe {{ site_name }}
+
+---
+Cet email a été envoyé automatiquement. Ne répondez pas à cet email.
+© {% now "Y" %} {{ site_name }}. Tous droits réservés.

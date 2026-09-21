@@ -1,0 +1,19 @@
+Alerte Garantie - {{ site_name }}
+==============================
+
+Bonjour {{ user.prenom }} {{ user.nom }},
+
+ALERTE GARANTIE EXPIRANT BIENTÔT
+
+La garantie de l'équipement {{ notification.metadata.marque }} {{ notification.metadata.modele }} (S/N: {{ notification.metadata.asset_id }}) expire dans {{ notification.metadata.days_left }} jour{{ notification.metadata.days_left > 1 ? 's' : '' }}.
+
+Veuillez vérifier cet équipement et prévoir les actions nécessaires (renouvellement de garantie, remplacement, etc.).
+
+Pour plus de détails, visitez: {{ site_url }}/assets/{{ notification.metadata.asset_id }}
+
+Cordialement,
+L'équipe {{ site_name }}
+
+---
+Cet email a été envoyé automatiquement. Ne répondez pas à cet email.
+© {% now "Y" %} {{ site_name }}. Tous droits réservés.

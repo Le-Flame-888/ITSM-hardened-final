@@ -1,0 +1,41 @@
+{
+  "password_policy": {
+    "min_length": 12,
+    "require_uppercase": true,
+    "require_lowercase": true,
+    "require_numbers": true,
+    "require_special_chars": true,
+    "prevent_password_reuse": 5,
+    "max_age_days": 90,
+    "lockout_threshold": 5,
+    "lockout_duration_minutes": 15
+  },
+  "mfa_policy": {
+    "enforce_for_all": true,
+    "allowed_methods": ["totp", "webauthn"],
+    "grace_period_days": 0
+  },
+  "retention_policy": {
+    "audit_logs_years": 10,
+    "security_events_years": 5,
+    "user_data_after_deletion_days": 30
+  },
+  "encryption_policy": {
+    "at_rest_algorithm": "AES-256-GCM",
+    "in_transit_protocol": "TLS 1.3",
+    "database_field_encryption": true
+  },
+  "audit_policy": {
+    "log_read_operations": false,
+    "log_write_operations": true,
+    "log_security_events": true,
+    "immutable_storage": true
+  },
+  "session_policy": {
+    "absolute_timeout_hours": 12,
+    "idle_timeout_minutes": 30,
+    "concurrent_sessions_per_user": 3,
+    "detect_impossible_travel": true,
+    "require_reauth_for_sensitive_actions": true
+  }
+}

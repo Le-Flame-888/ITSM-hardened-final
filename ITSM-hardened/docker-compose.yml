@@ -1,0 +1,172 @@
+# Production Docker Compose.
+#
+# This file intentionally does NOT terminate TLS or expose the backend/
+# frontend directly to the internet — see PRODUCTION_DEPLOYMENT.md. It binds
+# published ports to 127.0.0.1 only; a reverse proxy (nginx/Traefik/cloud
+# load balancer) running on the host or in front of this stack is expected
+# to terminate HTTPS and forward to these loopback ports. PostgreSQL and
+# Redis publish no ports at all — they are reachable only on the internal
+# Docker network.
+#
+# For local development use docker-compose.dev.yml instead:
+#   docker compose -f docker-compose.dev.yml up
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: itsm_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-sigai_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
+      POSTGRES_DB: ${DB_NAME:-sigai}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - data_network
+    # No `ports:` — deliberately not published, not even to localhost.
+    # Only the backend service (on the same internal network) can reach it.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-sigai_user} -d ${DB_NAME:-sigai}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: itsm_redis
+    restart: unless-stopped
+    # Shared cache backend for rate limiting / login lockout / DDoS
+    # counters (see config/settings/production.py CACHES) — must be shared
+    # across all backend workers/processes, which is why LocMemCache is not
+    # used in production.
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"]
+    volumes:
+      - redis_data:/data
+    networks:
+      - data_network
+    # No `ports:` — not published, only reachable from the backend service.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: itsm_backend
+    restart: unless-stopped
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set}
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?JWT_SIGNING_KEY must be set and different from SECRET_KEY}
+      FERNET_KEY: ${FERNET_KEY:?FERNET_KEY must be set}
+      DB_NAME: ${DB_NAME:-sigai}
+      DB_USER: ${DB_USER:-sigai_user}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/1
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:?ALLOWED_HOSTS must be set (comma-separated)}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS must be set}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:?CSRF_TRUSTED_ORIGINS must be set}
+      # Set to 1 only if a trusted reverse proxy sits in front and
+      # overwrites (never appends to) X-Forwarded-For — see config/utils.py
+      # get_client_ip(). Defaults to 0 (never trust the header).
+      TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-0}
+    ports:
+      # Bound to loopback only: reachable from the host (for a host-level
+      # reverse proxy) but not directly from the network/internet.
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - data_network
+      - web_network
+    # No source bind mount: the image built by the Dockerfile IS what runs.
+    # media (user uploads) and static files are named volumes so they
+    # survive container recreation without mounting the host source tree.
+    volumes:
+      - backend_media:/app/media
+      - backend_static:/app/staticfiles
+      - backend_logs:/app/logs
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: false  # gunicorn/Django need to write media/static/logs volumes above
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0) if urllib.request.urlopen('http://127.0.0.1:8000/').getcode()==200 else sys.exit(1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: runtime
+      args:
+        VITE_API_URL: ${VITE_API_URL:?VITE_API_URL must be set (public URL of the backend API, e.g. https://api.example.com/api/v1/)}
+    container_name: itsm_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    networks:
+      - web_network
+    ports:
+      - "127.0.0.1:8080:8080"
+    # No source bind mount: this is the static build produced at image-build
+    # time, served by nginx — not the Vite dev server.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  postgres_data:
+  redis_data:
+  backend_media:
+  backend_static:
+  backend_logs:
+
+networks:
+  # postgres + redis live only here; backend bridges the two networks;
+  # frontend never touches the data network at all.
+  data_network:
+    driver: bridge
+    internal: true
+  web_network:
+    driver: bridge

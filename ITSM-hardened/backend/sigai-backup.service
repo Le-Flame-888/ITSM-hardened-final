@@ -1,0 +1,18 @@
+[Unit]
+Description=SIGAI Database Backup Service
+After=network.target postgresql.service
+
+[Service]
+Type=oneshot
+User=postgres
+Group=postgres
+Environment="DB_NAME=sigai"
+Environment="DB_USER=sigai_user"
+Environment="DB_HOST=localhost"
+Environment="DB_PORT=5432"
+Environment="DB_PASSWORD=%i"
+ExecStart=/path/to/backend/backup.sh backup
+WorkingDirectory=/path/to/backend
+
+[Install]
+WantedBy=multi-user.target

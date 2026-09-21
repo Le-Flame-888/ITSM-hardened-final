@@ -1,0 +1,51 @@
+# Local development ONLY. Uses the `dev` Dockerfile stages (manage.py
+# runserver / Vite dev server), bind-mounts source for live reload, and
+# talks to SQLite by default (config.settings.development) — no separate
+# Postgres/Redis containers are required to get started.
+#
+# Never use this file, or the images it builds, outside a developer's own
+# machine.
+#
+# Usage:
+#   docker compose -f docker-compose.dev.yml up
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: dev
+    container_name: itsm_backend_dev
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.development
+      SECRET_KEY: dev-only-not-for-production
+      FERNET_KEY: ${FERNET_KEY:-}
+      DEBUG: "True"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    networks:
+      - itsm_dev_network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: dev
+    container_name: itsm_frontend_dev
+    environment:
+      VITE_API_URL: http://127.0.0.1:8000/api/v1/
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    networks:
+      - itsm_dev_network
+
+networks:
+  itsm_dev_network:
+    driver: bridge

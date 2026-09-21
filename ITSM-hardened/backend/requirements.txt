@@ -1,0 +1,36 @@
+# Django
+Django==5.2.17
+djangorestframework==3.17.2
+django-cors-headers==4.4.0
+django-filter==24.3
+python-decouple==3.8
+
+# Authentication & Security
+djangorestframework-simplejwt==5.5.1
+cryptography==50.0.0
+pyotp==2.9.0
+
+# Database
+psycopg2-binary==2.9.9
+
+# Cache / shared rate-limiting backend (production)
+redis==5.2.1
+
+# Production WSGI server (replaces `manage.py runserver`, which is
+# single-threaded, unauthenticated for static/media, and explicitly
+# documented by Django as unsuitable for production use)
+gunicorn==23.0.0
+whitenoise==6.8.2
+
+# Excel Export
+openpyxl==3.1.5
+
+# PDF Export (used by assets/views.py; was previously missing from this
+# file even though the export views import it at module load time)
+reportlab==4.2.5
+
+# Development
+python-dotenv==1.2.2
+
+# Security - Supply Chain
+pip-audit==2.7.3

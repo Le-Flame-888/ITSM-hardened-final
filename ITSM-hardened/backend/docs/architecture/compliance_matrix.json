@@ -1,0 +1,21 @@
+{
+  "OWASP_Top_10_2021": {
+    "A01_Broken_Access_Control": "Implemented (RBAC, ABAC planned)",
+    "A02_Cryptographic_Failures": "Implemented (TLS 1.3, Fernet AES-128-CBC for fields)",
+    "A03_Injection": "Implemented (Django ORM)",
+    "A04_Insecure_Design": "Implemented (Threat Modeling, Security Domain)",
+    "A05_Security_Misconfiguration": "Implemented (Automated checks)",
+    "A06_Vulnerable_and_Outdated_Components": "Implemented (Dependabot/Snyk planned)",
+    "A07_Identification_and_Authentication_Failures": "Implemented (JWT, MFA, Password Policies)",
+    "A08_Software_and_Data_Integrity_Failures": "Implemented (Signed JWTs, Immutable Audit Logs)",
+    "A09_Security_Logging_and_Monitoring_Failures": "Implemented (Immutable Audit, Security Events)",
+    "A10_SSRF": "Implemented (No external untrusted HTTP calls)"
+  },
+  "ISO27001": {
+    "A.5_Information_Security_Policies": "Implemented (security_policies.json)",
+    "A.8_Asset_Management": "Partial (Data Classification planned)",
+    "A.9_Access_Control": "Implemented (RBAC)",
+    "A.10_Cryptography": "Implemented",
+    "A.12_Operations_Security": "Implemented (DDoS middleware, Rate limits)"
+  }
+}

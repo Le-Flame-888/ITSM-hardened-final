@@ -1,0 +1,12 @@
+[Unit]
+Description=SIGAI Database Backup Timer
+Requires=sigai-backup.service
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+OnBootSec=15min
+AccuracySec=1h
+
+[Install]
+WantedBy=timers.target
