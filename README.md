@@ -944,14 +944,3 @@ Pour toute question relative au projet ou à son déploiement, contacter l'équi
 > La présence de contrôles de sécurité dans ce projet ne signifie pas que l'application est exempte de vulnérabilités. La sécurité dépend également de la configuration de l'infrastructure, du réseau, des secrets, des sauvegardes, du monitoring, du processus de déploiement et des contrôles opérationnels.
 >
 > Une validation de sécurité indépendante doit être réalisée avant une mise en production critique.
-
-```
-
-### Deux petites remarques avant de remplacer ton README
-
-1. **Je n'ai pas remis `admin@ministere.ma / Admin@1234`**. Même si c'est un compte de seed, ça ne doit pas rester dans un README GitHub.
-
-2. J'ai utilisé **"préparation au déploiement / Production Readiness"** plutôt que "Production Ready". C'est plus cohérent avec les éléments que Claude a lui-même identifiés : Docker runtime à tester, CI à exécuter réellement, migration MFA éventuelle, AV et pentest.
-
-Tu peux donc remplacer directement ton ancien `README.md` par celui-ci.
-```
