@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import api from '@/api/axios';
+import { passwordResetApi as api } from '@/api/passwordReset';
 import { toast } from 'sonner';
 
 const ForgotPasswordPage: React.FC = () => {
@@ -31,10 +31,9 @@ const ForgotPasswordPage: React.FC = () => {
       await api.post('auth/password-reset/', { email: sanitizedEmail });
       setIsSubmitted(true);
       toast.success('Si un compte existe avec cet email, vous recevrez un lien de réinitialisation.');
-    } catch (error: any) {
-      // Generic error message to prevent account enumeration
-      setIsSubmitted(true);
-      toast.success('Si un compte existe avec cet email, vous recevrez un lien de réinitialisation.');
+    } catch (error: unknown) {
+      const status = (error as { response?: { status?: number } }).response?.status;
+      toast.error(status === 429 ? 'Trop de demandes. Réessayez plus tard.' : 'Service indisponible. Réessayez plus tard.');
     } finally {
       setIsLoading(false);
     }
@@ -58,7 +57,7 @@ const ForgotPasswordPage: React.FC = () => {
               </svg>
             </div>
             
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Email envoyé</h2>
+            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Demande reçue</h2>
             
             <p className="text-gray-600 dark:text-gray-400">
               Si un compte existe avec cet email, vous recevrez un lien de réinitialisation de mot de passe.

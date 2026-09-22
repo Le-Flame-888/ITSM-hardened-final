@@ -1,5 +1,6 @@
 import uuid
 import pyotp
+from django.conf import settings
 from django.db import models
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 
@@ -8,6 +9,22 @@ from django.contrib.auth.models import AbstractUser, BaseUserManager
 # stored in plaintext (previously: plain CharField/JSONField — a database
 # leak or read-only SQLi would have fully defeated MFA).
 from assets.models import EncryptedCharField
+
+
+class PasswordResetRequest(models.Model):
+    """Durable, encrypted queue; web responses never look up accounts or send mail."""
+    email = EncryptedCharField()
+    status = models.CharField(max_length=16, default='pending', db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class PasswordResetToken(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    digest = models.CharField(max_length=64, unique=True)
+    password_fingerprint = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
 
 class CustomUserManager(BaseUserManager):
     def create_user(self, email, password=None, **extra_fields):

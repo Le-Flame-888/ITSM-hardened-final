@@ -54,7 +54,7 @@ USER app
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD python -c "import urllib.request,sys; sys.exit(0) if urllib.request.urlopen('http://127.0.0.1:8000/').getcode()==200 else sys.exit(1)"
+    CMD python -c "import urllib.request,sys; sys.exit(0) if urllib.request.urlopen('http://127.0.0.1:8000/healthz/').getcode()==200 else sys.exit(1)"
 
 # Production WSGI server. Never run manage.py runserver in production:
 # it is single-threaded, auto-reloads on file changes, and Django's own

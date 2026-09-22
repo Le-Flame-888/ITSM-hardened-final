@@ -32,15 +32,17 @@ and doesn't belong hardcoded into an application's Docker Compose file.
 
 ## Required environment variables
 
-See `backend/.env.example` and `frontend/.env.example` for the full,
-current list with generation instructions. At minimum, production requires:
+Use `.env.production.example` for Docker Compose interpolation.
+The backend and frontend `.env` files are for local development and are not
+automatically combined by Compose. At minimum, production requires:
 
 | Variable | Purpose |
 |---|---|
 | `SECRET_KEY` | Django signing key |
 | `JWT_SIGNING_KEY` | JWT signing key — **must differ from `SECRET_KEY`** |
 | `FERNET_KEY` | Encrypts license keys and MFA/TOTP secrets at rest |
-| `DB_PASSWORD` | PostgreSQL password |
+| `DB_PASSWORD` | Application database-owner password (not a cluster superuser) |
+| `DB_ADMIN_PASSWORD` | Separate PostgreSQL cluster administrator password |
 | `REDIS_PASSWORD` | Redis password (required cache backend for rate limiting/lockout) |
 | `ALLOWED_HOSTS` | Django's host allowlist |
 | `CORS_ALLOWED_ORIGINS` | Frontend origin(s) allowed to call the API |
@@ -60,14 +62,21 @@ bug — verify it manually after deploying.
 ## Starting the stack
 
 ```bash
-cp backend/.env.example backend/.env      # fill in real values
-cp frontend/.env.example frontend/.env    # set VITE_API_URL
-docker compose --env-file backend/.env build
-docker compose --env-file backend/.env up -d
-docker compose --env-file backend/.env run --rm backend python manage.py migrate
-docker compose --env-file backend/.env run --rm backend python manage.py createsuperuser
-docker compose --env-file backend/.env run --rm backend python manage.py collectstatic --noinput
+cp .env.production.example .env.production.local
+# Replace all placeholders before running these commands.
+docker compose --env-file .env.production.local build postgres backend
+docker compose --env-file .env.production.local up -d --wait postgres redis
+docker compose --env-file .env.production.local run --rm backend python manage.py migrate --noinput
+docker compose --env-file .env.production.local run --rm backend python manage.py check --deploy
+docker compose --env-file .env.production.local run --rm backend python manage.py collectstatic --noinput
+docker compose --env-file .env.production.local run --rm backend python manage.py createsuperuser
+docker compose --env-file .env.production.local up -d --wait backend
 ```
+
+These commands prepare the PostgreSQL-backed API. Frontend image/build validation
+is separate from the PostgreSQL verification described below. Public HTTPS still
+requires the reverse proxy shown above.
+
 
 Migrations and `collectstatic` are deliberately **not** run automatically
 on container start — they're explicit, reviewable deploy steps.
@@ -133,3 +142,91 @@ when `DEBUG=False` unless you pass `--force`.
 - Independent penetration testing — see `SECURITY_CHECKLIST.md`.
 - Compliance requirements specific to your organization/jurisdiction (data
   residency, retention policy for audit logs, etc.) — not assessed here.
+
+## PostgreSQL TLS and initialization
+
+The bundled `docker/postgres` image remains on PostgreSQL 15. It generates a
+3072-bit self-signed certificate for the internal hostname `postgres` on first
+start and persists it in `postgres_tls`. Django uses `sslmode=verify-full` and
+trusts that certificate through a read-only volume. The PostgreSQL private key
+is mode 0600 and owned by postgres; the unprivileged backend cannot read it.
+This verifies the certificate and hostname instead of merely requesting encryption.
+See [PostgreSQL SSL documentation](https://www.postgresql.org/docs/15/libpq-ssl.html).
+
+The generated certificate expires after 365 days. Monitor its expiration and
+replace the certificate/key together before expiry; restart PostgreSQL and the
+backend after renewal. Existing certificates are not silently overwritten.
+For managed/external PostgreSQL, supply its hostname and trusted CA path in a
+Compose override rather than using the bundled certificate.
+
+On a **fresh** PostgreSQL data volume, `init-app.sh` creates `DB_USER` as a
+non-superuser database owner with no CREATEDB or CREATEROLE privilege. The
+backend receives only this account's password; `DB_ADMIN_PASSWORD` stays in the
+database container. The schema owner can apply Django migrations. Back up data
+and keys separately; never use `down -v` as an upgrade procedure.
+
+Initialization scripts run only on empty volumes. Existing PostgreSQL volumes
+need an explicit administrator-reviewed role/ownership/password migration;
+changing environment variables does not rewrite existing roles or passwords.
+The verification workflow creates its own new volumes and does not convert or
+modify the local SQLite database. The previously running local app still uses
+SQLite until its settings and any desired data migration are addressed separately.
+
+## Repeatable PostgreSQL verification
+
+With Docker Desktop/Engine running and Python 3 available:
+
+```bash
+python scripts/verify_postgresql.py
+```
+
+Requires Docker Compose 2.24.4+ (`!override`). The script creates a gitignored
+`.env.postgres.local` with random secrets, uses project `itsm-pgverify`, and builds
+the same production backend and database images. PostgreSQL and Redis remain
+internal; only the verification backend publishes `127.0.0.1:18000`.
+It migrates `sigai_verify`, checks migration drift and deployment settings,
+pre-creates `test_sigai_verify` using the cluster administrator, and runs tests
+as the **unprivileged** application account with `--keepdb`. Tests use the real
+PostgreSQL and Redis services, not SQLite or an in-memory cache.
+
+The custom test runner makes existing test clients use HTTPS and clears only
+this isolated Redis between cases. It retains production settings, password
+hashers, TLS, middleware, permissions, and throttles. Existing account-lockout
+tests still patch the IP throttle as originally written to isolate lockout
+behavior. A separate acceptance test verifies the HTTP redirect and readiness
+exception. Never point this runner at a shared/production Redis instance.
+
+After success, the script collects static files, starts Gunicorn, and checks
+`http://127.0.0.1:18000/healthz/`. `/healthz/` checks database/cache connectivity
+and is the sole HTTPS-redirect exemption; business endpoints still redirect HTTP.
+Use the following to stop only this verification stack while retaining its data:
+
+```bash
+docker compose -p itsm-pgverify --env-file .env.postgres.local -f docker-compose.yml -f docker-compose.postgres-test.yml stop
+```
+
+The scope is migrations, authentication/MFA/JWT, asset CRUD, assignment lifecycle,
+encrypted fields, and the existing security tests. It is not a full frontend,
+load, concurrency, backup/restore, or email/notification test.
+
+
+## Transactional email and scheduled notifications
+
+See [EMAIL_VERIFICATION.md](EMAIL_VERIFICATION.md) for implementation, tests and
+operational limits. Production now requires the public frontend `SITE_URL`
+(HTTPS origin) plus SMTP `EMAIL_HOST` and `DEFAULT_FROM_EMAIL`. Configure
+`EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` or
+`EMAIL_USE_SSL`, and `EMAIL_TIMEOUT` in `.env.production.local`; no credentials
+are checked into source. The PostgreSQL test override deliberately uses the
+in-memory email backend and must not be deployed as the mail configuration.
+
+After migrating and validating SMTP configuration, start the optional worker:
+
+```bash
+docker compose --env-file .env.production.local --profile notifications up -d notification_worker
+```
+
+Password recovery and scheduled notifications require this worker (or the
+`process_notifications` management command scheduled externally). Watch EmailLog
+failed/sending outcomes. An SMTP acceptance result is not proof of inbox delivery.
+The PostgreSQL verifier now also runs automated notification/password-reset tests.

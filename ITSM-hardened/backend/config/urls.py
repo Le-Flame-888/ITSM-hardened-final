@@ -5,6 +5,7 @@ SIGAI — Main URL Configuration
 from django.contrib import admin
 from django.urls import path, include
 from django.http import JsonResponse
+from config.health import readiness
 from rest_framework.routers import DefaultRouter
 
 # View imports
@@ -16,6 +17,7 @@ from authentication.views import (
     UserViewSet,
     PublicUserCreateView,
     PasswordResetRequestView,
+    PasswordResetConfirmView,
     ChangePasswordView,
     MFASetupView,
     MFAVerifyView,
@@ -65,6 +67,7 @@ api_patterns = [
     path('auth/token/refresh/', CustomTokenRefreshView.as_view(), name='token_refresh'),
     path('auth/logout/', LogoutView.as_view(), name='logout'),
     path('auth/me/', MeView.as_view(), name='me'),
+    path('auth/password-reset/confirm/', PasswordResetConfirmView.as_view(), name='password_reset_confirm'),
     path('auth/password-reset/', PasswordResetRequestView.as_view(), name='password_reset'),
     path('auth/change-password/', ChangePasswordView.as_view(), name='change_password'),
     
@@ -97,6 +100,7 @@ api_patterns = [
 ]
 
 urlpatterns = [
+    path('healthz/', readiness, name='readiness'),
     path('', api_status, name='api-status'),
     path('admin/', admin.site.urls),
     path('api/v1/', include((api_patterns, 'v1'))),

@@ -39,6 +39,7 @@ class Notification(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     read_at = models.DateTimeField(blank=True, null=True)
     metadata = models.JSONField(default=dict, blank=True)
+    dedupe_key = models.CharField(max_length=64, unique=True, null=True, blank=True)
     
     class Meta:
         ordering = ['-created_at']
@@ -78,12 +79,16 @@ class EmailLog(models.Model):
     """Model for tracking sent emails"""
     STATUS_CHOICES = [
         ('pending', 'Pending'),
+        ('sending', 'Sending'),
         ('sent', 'Sent'),
         ('failed', 'Failed'),
+        ('skipped', 'Skipped'),
         ('bounced', 'Bounced'),
     ]
     
     recipient = models.EmailField()
+    notification = models.OneToOneField(Notification, null=True, blank=True,
+                                       on_delete=models.SET_NULL, related_name='email_log')
     subject = models.CharField(max_length=255)
     template = models.CharField(max_length=100)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')

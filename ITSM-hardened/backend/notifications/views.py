@@ -1,8 +1,9 @@
-from rest_framework import viewsets, status
+from rest_framework import viewsets, status, serializers, throttling
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django.contrib.auth import get_user_model
+from authentication.permissions import IsAdminUser
 
 from .models import Notification, NotificationPreference
 from .services import NotificationService, ContractAlertService, WarrantyExpirationService
@@ -102,14 +103,15 @@ class NotificationPreferenceViewSet(viewsets.ViewSet):
         """Update user notification preferences (collection endpoint)"""
         preferences, _ = NotificationPreference.objects.get_or_create(user=request.user)
         
-        for field in [
-            'email_enabled', 'contract_alerts', 'warranty_expiration',
-            'asset_assignments', 'asset_reforms', 'system_updates',
-            'maintenance_reminders', 'daily_digest', 'weekly_digest'
-        ]:
-            if field in request.data:
-                setattr(preferences, field, request.data[field])
-        
+        class PreferenceSerializer(serializers.ModelSerializer):
+            class Meta:
+                model = NotificationPreference
+                exclude = ['id', 'user']
+        values = PreferenceSerializer(preferences, data=request.data, partial=True)
+        values.is_valid(raise_exception=True)
+        for field, value in values.validated_data.items():
+            setattr(preferences, field, value)
+
         preferences.save()
         
         return Response({
@@ -125,20 +127,30 @@ class NotificationPreferenceViewSet(viewsets.ViewSet):
         })
 
 
+class AlertCheckSerializer(serializers.Serializer):
+    days_threshold = serializers.IntegerField(default=30, min_value=1, max_value=365)
+
+
+class AlertTriggerThrottle(throttling.UserRateThrottle):
+    rate = '10/hour'
+    scope = 'alert_trigger'
+
+
 class AlertTriggerViewSet(viewsets.ViewSet):
-    """ViewSet for triggering alert checks"""
-    permission_classes = [IsAuthenticated]
-    
+    """Only global administrators can enqueue organization-wide checks."""
+    permission_classes = [IsAuthenticated, IsAdminUser]
+    throttle_classes = [AlertTriggerThrottle]
+
     @action(detail=False, methods=['post'])
     def check_contracts(self, request):
-        """Trigger contract expiration check"""
-        days_threshold = request.data.get('days_threshold', 30)
-        ContractAlertService.check_contract_expiration(days_threshold)
-        return Response({'success': True, 'message': 'Contract expiration check completed'})
-    
+        data = AlertCheckSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        ContractAlertService.check_contract_expiration(**data.validated_data)
+        return Response({'success': True, 'message': 'Contract notifications queued'})
+
     @action(detail=False, methods=['post'])
     def check_warranties(self, request):
-        """Trigger warranty expiration check"""
-        days_threshold = request.data.get('days_threshold', 30)
-        WarrantyExpirationService.check_warranty_expiration(days_threshold)
-        return Response({'success': True, 'message': 'Warranty expiration check completed'})
+        data = AlertCheckSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        WarrantyExpirationService.check_warranty_expiration(**data.validated_data)
+        return Response({'success': True, 'message': 'Warranty notifications queued'})

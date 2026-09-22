@@ -1,5 +1,5 @@
 # --- Build stage -------------------------------------------------------
-FROM node:18-alpine AS build
+FROM node:22-alpine AS build
 
 WORKDIR /app
 
@@ -20,7 +20,7 @@ RUN npm run build
 # Used exclusively via docker-compose.dev.yml, with the source bind-mounted
 # in over top of this layer for live reload. Never built/pushed as a
 # deployable image.
-FROM node:18-alpine AS dev
+FROM node:22-alpine AS dev
 
 WORKDIR /app
 COPY package*.json ./

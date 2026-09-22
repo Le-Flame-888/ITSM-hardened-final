@@ -1,4 +1,4 @@
-from rest_framework import status, viewsets, permissions, throttling
+from rest_framework import status, viewsets, permissions, throttling, serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
@@ -120,27 +120,56 @@ class PublicUserCreateView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
+class PasswordResetRequestThrottle(throttling.AnonRateThrottle):
+    rate = '5/hour'
+    scope = 'password_reset_request'
+
+
+class PasswordResetConfirmThrottle(throttling.AnonRateThrottle):
+    rate = '20/hour'
+    scope = 'password_reset_confirm'
+
+
+class ResetRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
+
+
+class ResetConfirmSerializer(serializers.Serializer):
+    token = serializers.CharField(min_length=43, max_length=43, trim_whitespace=False)
+    new_password = serializers.CharField(max_length=256, trim_whitespace=False)
+    confirm_password = serializers.CharField(max_length=256, trim_whitespace=False)
+
+
 class PasswordResetRequestView(APIView):
-    """
-    Request password reset (no authentication required)
-    """
-    permission_classes = []
-    
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = [PasswordResetRequestThrottle]
+
     def post(self, request):
-        email = request.data.get('email', '').lower().strip()
-        
-        if not email:
-            return Response(
-                {"error": "Email requis"},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        # Generic response to prevent account enumeration
-        logger.info(f"Password reset requested for: {email}")
-        return Response(
-            {"message": "Si un compte existe avec cet email, vous recevrez un lien de réinitialisation."},
-            status=status.HTTP_200_OK
-        )
+        from authentication.password_reset import enqueue_reset
+        data = ResetRequestSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        enqueue_reset(data.validated_data['email'])
+        return Response({'message': 'Si un compte existe avec cet email, vous recevrez un lien de réinitialisation.'})
+
+
+class PasswordResetConfirmView(APIView):
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = [PasswordResetConfirmThrottle]
+
+    def post(self, request):
+        from authentication.password_reset import reset_password
+        data = ResetConfirmSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        values = data.validated_data
+        if values['new_password'] != values['confirm_password']:
+            return Response({'error': 'Les mots de passe ne correspondent pas.'}, status=400)
+        try:
+            reset_password(values['token'], values['new_password'])
+        except DjangoValidationError as exc:
+            return Response({'error': exc.messages}, status=400)
+        return Response({'message': 'Mot de passe réinitialisé. Connectez-vous avec votre nouveau mot de passe.'})
 
 
 class MFASetupView(APIView):

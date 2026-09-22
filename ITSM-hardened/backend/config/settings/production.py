@@ -6,6 +6,7 @@ HTTPS mandatory, strict CORS, security headers, PostgreSQL.
 from .base import *  # noqa: F401,F403
 from decouple import config, Csv
 from django.core.exceptions import ImproperlyConfigured
+from urllib.parse import urlsplit
 
 
 if SECRET_KEY.startswith('django-insecure-'):
@@ -26,14 +27,34 @@ if JWT_SIGNING_KEY == SECRET_KEY:
         'JWT_SIGNING_KEY must not be the same value as SECRET_KEY.'
     )
 
+EMAIL_BACKEND = config('EMAIL_BACKEND', default='django.core.mail.backends.smtp.EmailBackend')
+EMAIL_HOST = config('EMAIL_HOST', default='')
+SITE_URL = config('SITE_URL', default='').rstrip('/')
+site = urlsplit(SITE_URL)
+if (site.scheme != 'https' or not site.hostname or site.username or site.password
+        or site.query or site.fragment or site.path):
+    raise ImproperlyConfigured('SITE_URL must be the public HTTPS frontend origin, without a path.')
+if EMAIL_USE_TLS and EMAIL_USE_SSL:
+    raise ImproperlyConfigured('Choose EMAIL_USE_TLS or EMAIL_USE_SSL, not both.')
+if EMAIL_TIMEOUT <= 0:
+    raise ImproperlyConfigured('EMAIL_TIMEOUT must be positive.')
+if not 60 <= PASSWORD_RESET_TIMEOUT <= 86400 or not 1 <= PASSWORD_RESET_COOLDOWN <= 3600:
+    raise ImproperlyConfigured('Invalid password reset expiration or cooldown.')
+if EMAIL_BACKEND == 'django.core.mail.backends.smtp.EmailBackend':
+    if not EMAIL_HOST or not config('DEFAULT_FROM_EMAIL', default=''):
+        raise ImproperlyConfigured('SMTP requires EMAIL_HOST and DEFAULT_FROM_EMAIL.')
+    if not (EMAIL_USE_TLS or EMAIL_USE_SSL):
+        raise ImproperlyConfigured('Production SMTP must use TLS or SSL.')
+
 # ---------------------------------------------------------------------------
 # Debug
 # ---------------------------------------------------------------------------
 DEBUG = False
 ALLOWED_HOSTS = config('ALLOWED_HOSTS', cast=Csv(), default='actifs.ministere.ma')
+ALLOWED_HOSTS += ['127.0.0.1']  # Container-local readiness probe.
 
 # ---------------------------------------------------------------------------
-# Database — PostgreSQL 16+
+# Database — PostgreSQL 15+
 # ---------------------------------------------------------------------------
 DATABASES = {
     'default': {
@@ -44,15 +65,22 @@ DATABASES = {
         'HOST': config('DB_HOST', default='localhost'),
         'PORT': config('DB_PORT', default='5432'),
         'OPTIONS': {
-            'sslmode': 'require',
+            'sslmode': config('DB_SSLMODE', default='verify-full'),
         },
     }
 }
+
+if DATABASES['default']['OPTIONS']['sslmode'] not in {'require', 'verify-ca', 'verify-full'}:
+    raise ImproperlyConfigured('Production PostgreSQL connections must use TLS.')
+DB_SSLROOTCERT = config('DB_SSLROOTCERT', default='')
+if DB_SSLROOTCERT:
+    DATABASES['default']['OPTIONS']['sslrootcert'] = DB_SSLROOTCERT
 
 # ---------------------------------------------------------------------------
 # Security (OWASP A05)
 # ---------------------------------------------------------------------------
 SECURE_SSL_REDIRECT = True
+SECURE_REDIRECT_EXEMPT = [r'^healthz/$']
 SECURE_HSTS_SECONDS = 31536000  # 1 year
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = True

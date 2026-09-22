@@ -13,15 +13,18 @@
 
 services:
   postgres:
-    image: postgres:15-alpine
+    build: ./docker/postgres
     container_name: itsm_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${DB_USER:-sigai_user}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
+      POSTGRES_USER: postgres
+      APP_DB_USER: ${DB_USER:-sigai_user}
+      APP_DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?DB_ADMIN_PASSWORD must be set}
       POSTGRES_DB: ${DB_NAME:-sigai}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - postgres_tls:/tls
     networks:
       - data_network
     # No `ports:` — deliberately not published, not even to localhost.
@@ -37,19 +40,22 @@ services:
       - SETGID
       - SETUID
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-sigai_user} -d ${DB_NAME:-sigai}"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${DB_NAME:-sigai}"]
       interval: 10s
       timeout: 5s
       retries: 5
 
   redis:
     image: redis:7-alpine
+    user: redis
     container_name: itsm_redis
     restart: unless-stopped
     # Shared cache backend for rate limiting / login lockout / DDoS
     # counters (see config/settings/production.py CACHES) — must be shared
     # across all backend workers/processes, which is why LocMemCache is not
     # used in production.
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
     command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"]
     volumes:
       - redis_data:/data
@@ -67,6 +73,7 @@ services:
       retries: 5
 
   backend:
+    image: ${COMPOSE_PROJECT_NAME:-itsm}-backend
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -75,6 +82,19 @@ services:
     restart: unless-stopped
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.production
+      EMAIL_BACKEND: ${EMAIL_BACKEND:-django.core.mail.backends.smtp.EmailBackend}
+      EMAIL_HOST: ${EMAIL_HOST:-}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      EMAIL_USE_TLS: ${EMAIL_USE_TLS:-true}
+      EMAIL_USE_SSL: ${EMAIL_USE_SSL:-false}
+      EMAIL_TIMEOUT: ${EMAIL_TIMEOUT:-15}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}
+      SITE_NAME: ${SITE_NAME:-SIGAI}
+      SITE_URL: ${SITE_URL:?SITE_URL must be the public HTTPS frontend origin}
+      PASSWORD_RESET_TIMEOUT: ${PASSWORD_RESET_TIMEOUT:-3600}
+      PASSWORD_RESET_COOLDOWN: ${PASSWORD_RESET_COOLDOWN:-60}
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set}
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?JWT_SIGNING_KEY must be set and different from SECRET_KEY}
       FERNET_KEY: ${FERNET_KEY:?FERNET_KEY must be set}
@@ -83,6 +103,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
       DB_HOST: postgres
       DB_PORT: "5432"
+      DB_SSLMODE: verify-full
+      DB_SSLROOTCERT: /postgres-tls/server.crt
       REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/1
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:?ALLOWED_HOSTS must be set (comma-separated)}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS must be set}
@@ -107,6 +129,7 @@ services:
     # media (user uploads) and static files are named volumes so they
     # survive container recreation without mounting the host source tree.
     volumes:
+      - postgres_tls:/postgres-tls:ro
       - backend_media:/app/media
       - backend_static:/app/staticfiles
       - backend_logs:/app/logs
@@ -116,11 +139,21 @@ services:
       - ALL
     read_only: false  # gunicorn/Django need to write media/static/logs volumes above
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0) if urllib.request.urlopen('http://127.0.0.1:8000/').getcode()==200 else sys.exit(1)"]
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0) if urllib.request.urlopen('http://127.0.0.1:8000/healthz/').getcode()==200 else sys.exit(1)"]
       interval: 30s
       timeout: 5s
       start_period: 20s
       retries: 3
+
+  notification_worker:
+    extends:
+      service: backend
+    container_name: itsm_notification_worker
+    profiles: [notifications]
+    command: ["python", "manage.py", "process_notifications", "--loop"]
+    ports: !reset []
+    healthcheck:
+      disable: true
 
   frontend:
     build:
@@ -157,6 +190,7 @@ services:
 
 volumes:
   postgres_data:
+  postgres_tls:
   redis_data:
   backend_media:
   backend_static:

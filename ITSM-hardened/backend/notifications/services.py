@@ -1,127 +1,80 @@
-"""
-Notification Services
-Implementation of notification services for SIGAI.
-"""
-
-from django.core.mail import send_mail, EmailMultiAlternatives
-from django.template.loader import render_to_string
+"""Existing notifications, queued email delivery and idempotent expiration checks."""
+import hashlib
+from datetime import timedelta
 from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
-from typing import List, Dict, Any
-import logging
-
 from .models import Notification, NotificationPreference, EmailLog
+from .delivery import deliver
 
-logger = logging.getLogger(__name__)
+PREFERENCE_FIELDS = {
+    'contract_alert': 'contract_alerts', 'warranty_expiration': 'warranty_expiration',
+    'asset_assigned': 'asset_assignments', 'asset_reformed': 'asset_reforms',
+    'maintenance_due': 'maintenance_reminders', 'system_update': 'system_updates',
+}
+
+
+def preferences_allow(user, kind, email=False):
+    prefs, _ = NotificationPreference.objects.get_or_create(user=user)
+    enabled = user.is_active and getattr(prefs, PREFERENCE_FIELDS.get(kind, ''), False)
+    if kind == 'warranty_expiration':
+        enabled = enabled and user.warranty_alerts
+    if email:
+        enabled = enabled and prefs.email_enabled and user.email_notifications
+    return enabled
+
+
+def recipient_still_authorized(notification):
+    user = notification.user
+    if notification.notification_type == 'contract_alert':
+        return user.role in {'super_admin', 'it_admin'}
+    if notification.notification_type == 'warranty_expiration':
+        from assets.models import Actif
+        from assets.access import scope_assets
+        from rest_framework.exceptions import PermissionDenied
+        try:
+            return scope_assets(Actif.objects.all(), user).filter(
+                pk=notification.metadata.get('asset_id')).exists()
+        except (PermissionDenied, ValueError):
+            return False
+    return True
 
 
 class NotificationService:
-    """Service for managing notifications"""
-    
     @staticmethod
-    def create_notification(
-        user,
-        notification_type: str,
-        title: str,
-        message: str,
-        priority: str = 'medium',
-        link: str = None,
-        metadata: Dict[str, Any] = None
-    ) -> Notification:
-        """Create a new notification"""
-        notification = Notification.objects.create(
-            user=user,
-            notification_type=notification_type,
-            title=title,
-            message=message,
-            priority=priority,
-            link=link,
-            metadata=metadata or {}
-        )
-        
-        # Send email if user has preferences enabled
-        NotificationService.send_email_notification(notification)
-        
+    @transaction.atomic
+    def create_notification(user, notification_type, title, message, priority='medium',
+                            link=None, metadata=None, dedupe_key=None):
+        values = dict(user=user, notification_type=notification_type, title=title,
+                      message=message, priority=priority, link=link, metadata=metadata or {})
+        if dedupe_key:
+            notification, _ = Notification.objects.get_or_create(dedupe_key=dedupe_key, defaults=values)
+        else:
+            notification = Notification.objects.create(**values)
+        # Queue and in-app record commit together. SMTP is never run in a web request.
+        EmailLog.objects.get_or_create(notification=notification, defaults={
+            'recipient': user.email, 'subject': title, 'template': notification_type,
+            'metadata': {'notification_id': notification.pk},
+            'status': 'pending' if preferences_allow(user, notification_type, email=True) else 'skipped',
+        })
         return notification
-    
+
     @staticmethod
-    def send_email_notification(notification: Notification) -> bool:
-        """Send email notification based on user preferences"""
-        try:
-            # Get user preferences
-            preferences, created = NotificationPreference.objects.get_or_create(
-                user=notification.user
-            )
-            
-            if not preferences.email_enabled:
-                return False
-            
-            # Check if this notification type is enabled
-            type_mapping = {
-                'contract_alert': preferences.contract_alerts,
-                'warranty_expiration': preferences.warranty_expiration,
-                'asset_assigned': preferences.asset_assignments,
-                'asset_reformed': preferences.asset_reforms,
-                'system_update': preferences.system_updates,
-                'maintenance_due': preferences.maintenance_reminders,
-            }
-            
-            if not type_mapping.get(notification.notification_type, True):
-                return False
-            
-            # Create email log
-            email_log = EmailLog.objects.create(
-                recipient=notification.user.email,
-                subject=notification.title,
-                template=notification.notification_type,
-                metadata={'notification_id': notification.id}
-            )
-            
-            # Render email templates
-            context = {
-                'user': notification.user,
-                'notification': notification,
-                'site_name': getattr(settings, 'SITE_NAME', 'SIGAI'),
-                'site_url': getattr(settings, 'SITE_URL', 'http://localhost:3000'),
-            }
-            
-            html_content = render_to_string(
-                f'notifications/email/{notification.notification_type}.html',
-                context
-            )
-            
-            text_content = render_to_string(
-                f'notifications/email/{notification.notification_type}.txt',
-                context
-            )
-            
-            # Send email
-            email = EmailMultiAlternatives(
-                subject=notification.title,
-                body=text_content,
-                from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@sigai.com'),
-                to=[notification.user.email]
-            )
-            email.attach_alternative(html_content, 'text/html')
-            
-            email.send()
-            
-            # Update email log
-            email_log.status = 'sent'
-            email_log.sent_at = timezone.now()
-            email_log.save()
-            
-            logger.info(f"Email sent to {notification.user.email} for notification {notification.id}")
-            return True
-            
-        except Exception as e:
-            logger.error(f"Failed to send email notification: {str(e)}")
-            if 'email_log' in locals():
-                email_log.status = 'failed'
-                email_log.error_message = str(e)
-                email_log.save()
+    def send_email_notification(notification):
+        log, _ = EmailLog.objects.get_or_create(notification=notification, defaults={
+            'recipient': notification.user.email, 'subject': notification.title,
+            'template': notification.notification_type, 'metadata': {'notification_id': notification.pk}})
+        # Re-check preferences at delivery time, in case they changed while queued.
+        if (not preferences_allow(notification.user, notification.notification_type, email=True)
+                or not recipient_still_authorized(notification)):
+            EmailLog.objects.filter(pk=log.pk, status='pending').update(status='skipped')
             return False
-    
+        log.recipient = notification.user.email
+        EmailLog.objects.filter(pk=log.pk, status='pending').update(recipient=log.recipient)
+        return deliver(log, {'user': notification.user, 'notification': notification})
+
     @staticmethod
     def get_user_notifications(user, status: str = None, limit: int = 50):
         """Get notifications for a user"""
@@ -157,91 +110,76 @@ class NotificationService:
         return Notification.objects.filter(user=user, status='unread').count()
 
 
+def process_notification_emails(limit=100):
+    ids = list(EmailLog.objects.filter(status='pending', notification__isnull=False)
+               .order_by('pk').values_list('notification_id', flat=True)[:limit])
+    return sum(NotificationService.send_email_notification(n) for n in
+               Notification.objects.filter(pk__in=ids).select_related('user').order_by('pk'))
+
+
+def validate_threshold(days):
+    if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 365:
+        raise ValueError('days_threshold must be an integer between 1 and 365')
+    return days
+
+
+def event_key(kind, pk, expires, user):
+    return hashlib.sha256(f'{kind}:{pk}:{expires.isoformat()}:{user.pk}'.encode()).hexdigest()
+
+
 class ContractAlertService:
-    """Service for contract expiration alerts"""
-    
     @staticmethod
-    def check_contract_expiration(days_threshold: int = 30):
-        """Check for contracts expiring within threshold"""
+    def check_contract_expiration(days_threshold=30):
         from assets.models import Contrat
-        from django.utils import timezone
-        from datetime import timedelta
-        
-        threshold_date = timezone.now().date() + timedelta(days=days_threshold)
-        
-        expiring_contracts = Contrat.objects.filter(
-            date_fin__lte=threshold_date,
-            date_fin__gte=timezone.now().date()
-        )
-        
-        for contract in expiring_contracts:
-            days_left = (contract.date_fin - timezone.now().date()).days
-            
-            # Notify users who should receive contract alerts
-            from django.contrib.auth import get_user_model
-            User = get_user_model()
-            
-            # Get users with contract alert preferences
-            users_with_alerts = User.objects.filter(
-                notification_preferences__contract_alerts=True
-            )
-            
-            for user in users_with_alerts:
-                NotificationService.create_notification(
-                    user=user,
-                    notification_type='contract_alert',
-                    title=f"Contract Expiring Soon: {contract.numero_contrat}",
-                    message=f"Contract {contract.numero_contrat} with {contract.fournisseur_nom} will expire in {days_left} days on {contract.date_fin}.",
+        today = timezone.localdate()
+        until = today + timedelta(days=validate_threshold(days_threshold))
+        count = 0
+        # Matches the existing admin-only contract-alert API's access scope.
+        users = get_user_model().objects.filter(is_active=True, role__in=['super_admin', 'it_admin'])
+        for contract in Contrat.objects.filter(date_fin__range=(today, until)).select_related('fournisseur'):
+            days_left = (contract.date_fin - today).days
+            for user in users:
+                if not preferences_allow(user, 'contract_alert'):
+                    continue
+                NotificationService.create_notification(user, 'contract_alert',
+                    f'Contrat arrivant à terme : {contract.numero_contrat}',
+                    f'Le contrat {contract.numero_contrat} avec {contract.fournisseur.nom} expire le {contract.date_fin}.',
                     priority='high' if days_left <= 7 else 'medium',
-                    link=f"/contracts/{contract.id}",
-                    metadata={
-                        'contract_id': contract.id,
-                        'days_left': days_left,
-                        'fournisseur': contract.fournisseur_nom
-                    }
-                )
+                    link=f'{settings.SITE_URL}/dashboard',
+                    metadata={'contract_id': str(contract.pk), 'numero_contrat': contract.numero_contrat,
+                              'days_left': days_left, 'fournisseur': contract.fournisseur.nom,
+                              'expiration': contract.date_fin.isoformat()},
+                    dedupe_key=event_key('contract', contract.pk, contract.date_fin, user))
+                count += 1
+        return count
 
 
 class WarrantyExpirationService:
-    """Service for warranty expiration alerts"""
-    
     @staticmethod
-    def check_warranty_expiration(days_threshold: int = 30):
-        """Check for warranties expiring within threshold"""
+    def check_warranty_expiration(days_threshold=30):
         from assets.models import Actif
-        from django.utils import timezone
-        from datetime import timedelta
-        
-        threshold_date = timezone.now().date() + timedelta(days=days_threshold)
-        
-        assets_expiring = Actif.objects.filter(
-            fin_garantie__lte=threshold_date,
-            fin_garantie__gte=timezone.now().date()
-        )
-        
-        for asset in assets_expiring:
-            days_left = (asset.fin_garantie - timezone.now().date()).days
-            
-            # Notify users who should receive warranty alerts
-            from django.contrib.auth import get_user_model
-            User = get_user_model()
-            
-            users_with_alerts = User.objects.filter(
-                notification_preferences__warranty_expiration=True
-            )
-            
-            for user in users_with_alerts:
-                NotificationService.create_notification(
-                    user=user,
-                    notification_type='warranty_expiration',
-                    title=f"Warranty Expiring: {asset.marque} {asset.modele}",
-                    message=f"Warranty for {asset.marque} {asset.modele} (S/N: {asset.numero_serie}) will expire in {days_left} days on {asset.fin_garantie}.",
+        today = timezone.localdate()
+        until = today + timedelta(days=validate_threshold(days_threshold))
+        count = 0
+        for asset in Actif.objects.filter(fin_garantie__range=(today, until)):
+            # Same global/direction boundary as assets.access.scope_assets.
+            scope = Q(role__in=['super_admin', 'it_admin', 'auditor'])
+            if asset.direction_id:
+                scope |= Q(direction_id=asset.direction_id,
+                           role__in=['it_operator', 'service_manager', 'employee'])
+            users = get_user_model().objects.filter(scope, is_active=True)
+            days_left = (asset.fin_garantie - today).days
+            for user in users:
+                if not preferences_allow(user, 'warranty_expiration'):
+                    continue
+                NotificationService.create_notification(user, 'warranty_expiration',
+                    f'Garantie arrivant à terme : {asset.marque} {asset.modele}',
+                    f'La garantie {asset.numero_serie} expire le {asset.fin_garantie}.',
                     priority='high' if days_left <= 7 else 'medium',
-                    link=f"/assets/{asset.id}",
-                    metadata={
-                        'asset_id': asset.id,
-                        'days_left': days_left,
-                        'marque': asset.marque,
-                        'modele': asset.modele
-                    }
-                )
+                    link=f'{settings.SITE_URL}/garanties-pv',
+                    metadata={'asset_id': str(asset.pk), 'numero_serie': asset.numero_serie,
+                              'days_left': days_left, 'marque': asset.marque, 'modele': asset.modele,
+                              'expiration': asset.fin_garantie.isoformat()},
+                    dedupe_key=event_key('warranty', asset.pk, asset.fin_garantie, user))
+                count += 1
+        return count

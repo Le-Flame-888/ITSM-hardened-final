@@ -27,6 +27,7 @@ wheels/
 
 # Virtual Environment
 venv/
+.venv/
 env/
 ENV/
 
@@ -65,4 +66,4 @@ dist/
 build/
 
 # Docker
-.dockerignore
+# Docker build exclusions must be versioned.

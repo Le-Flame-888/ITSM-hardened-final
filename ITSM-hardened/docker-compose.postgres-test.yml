@@ -1,0 +1,19 @@
+# Use ONLY with -p itsm-pgverify and a dedicated --env-file.
+# Reuses the production images, TLS, Redis, settings and network boundaries.
+services:
+  postgres:
+    container_name: itsm_pgverify_postgres
+  redis:
+    container_name: itsm_pgverify_redis
+  notification_worker:
+    container_name: itsm_pgverify_notification_worker
+    environment:
+      EMAIL_BACKEND: django.core.mail.backends.locmem.EmailBackend
+      DEFAULT_FROM_EMAIL: noreply@example.test
+  backend:
+    environment:
+      EMAIL_BACKEND: django.core.mail.backends.locmem.EmailBackend
+      DEFAULT_FROM_EMAIL: noreply@example.test
+    container_name: itsm_pgverify_backend
+    ports: !override
+      - "127.0.0.1:18000:8000"

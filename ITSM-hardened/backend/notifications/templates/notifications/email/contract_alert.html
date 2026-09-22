@@ -66,11 +66,11 @@
                 <strong>Contrat arrivant à terme !</strong>
             </div>
             
-            <p>Le contrat <strong>{{ notification.metadata.contract_id }}</strong> avec le fournisseur <strong>{{ notification.metadata.fournisseur }}</strong> expire dans <strong>{{ notification.metadata.days_left }} jour{{ notification.metadata.days_left > 1 ? 's' : '' }}</strong>.</p>
+            <p>Le contrat <strong>{{ notification.metadata.numero_contrat }}</strong> avec le fournisseur <strong>{{ notification.metadata.fournisseur }}</strong> expire dans <strong>{{ notification.metadata.days_left }} jour{{ notification.metadata.days_left|pluralize }}</strong>.</p>
             
             <p>Veuillez prendre les mesures nécessaires pour renouveler ou résilier ce contrat avant son expiration.</p>
             
-            <a href="{{ site_url }}/contracts/{{ notification.metadata.contract_id }}" class="button">Voir le Contrat</a>
+            <a href="{{ notification.link }}" class="button">Voir le Contrat</a>
             
             <p>Cordialement,<br>L'équipe {{ site_name }}</p>
         </div>

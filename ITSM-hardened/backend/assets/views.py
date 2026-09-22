@@ -2,7 +2,7 @@ import csv
 import io
 from django.http import HttpResponse, FileResponse, Http404
 from django.utils import timezone
-from rest_framework import viewsets, status, permissions
+from rest_framework import viewsets, status, permissions, serializers
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -509,6 +509,8 @@ class AttributionViewSet(viewsets.ModelViewSet):
     def cloturer(self, request, pk=None):
         attribution = self.get_object()
         date_fin = request.data.get('date_fin')
+        if date_fin is not None:
+            date_fin = serializers.DateField().run_validation(date_fin)
         
         try:
             close_attribution(attribution, date_fin=date_fin)

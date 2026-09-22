@@ -66,11 +66,11 @@
                 <strong>Garantie expirant bientôt !</strong>
             </div>
             
-            <p>La garantie de l'équipement <strong>{{ notification.metadata.marque }} {{ notification.metadata.modele }}</strong> (S/N: {{ notification.metadata.asset_id }}) expire dans <strong>{{ notification.metadata.days_left }} jour{{ notification.metadata.days_left > 1 ? 's' : '' }}</strong>.</p>
+            <p>La garantie de l'équipement <strong>{{ notification.metadata.marque }} {{ notification.metadata.modele }}</strong> (S/N: {{ notification.metadata.numero_serie }}) expire dans <strong>{{ notification.metadata.days_left }} jour{{ notification.metadata.days_left|pluralize }}</strong>.</p>
             
             <p>Veuillez vérifier cet équipement et prévoir les actions nécessaires (renouvellement de garantie, remplacement, etc.).</p>
             
-            <a href="{{ site_url }}/assets/{{ notification.metadata.asset_id }}" class="button">Voir l'Équipement</a>
+            <a href="{{ notification.link }}" class="button">Voir l'Équipement</a>
             
             <p>Cordialement,<br>L'équipe {{ site_name }}</p>
         </div>
