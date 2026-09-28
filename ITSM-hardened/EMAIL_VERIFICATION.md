@@ -4,6 +4,37 @@ This builds on the existing Notification, NotificationPreference and EmailLog
 models and the production PostgreSQL Docker stack. It does not add new triggers
 for asset assignment, asset retirement, maintenance, or system updates.
 
+## Local Development
+
+Local development uses Django's console backend:
+`EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend`. No SMTP server
+or SMTP credentials are required. Copy `backend/.env.example` to `backend/.env`
+and configure the other local prerequisites, including a generated Fernet key.
+Development settings explicitly select the console backend.
+
+Set `SITE_URL=http://localhost:5173`, matching the frontend port published by
+`docker-compose.dev.yml`. If you run the frontend on another origin, set
+`SITE_URL` to that origin in `backend/.env` for both the web server and worker.
+
+Password-reset and notification emails are queued. The notification worker must
+be running to process them; the development Compose file does not start it
+automatically. After applying migrations and starting the development backend,
+run this command from the project directory in a separate terminal:
+
+```bash
+docker compose -f docker-compose.dev.yml exec backend python manage.py process_notifications --loop
+```
+
+For a backend running directly on the host, run
+`python manage.py process_notifications --loop --settings=config.settings.development`
+from `backend`, using the same environment and database as the web server.
+Emails, including password-reset links, are printed in the worker terminal.
+Copy the reset link from there into your browser. Console output is local
+inspection only: real SMTP delivery is **not tested** by this setup.
+
+Production uses the real SMTP backend with environment variables and real
+credentials supplied by the deployment team, as documented below.
+
 ## Implemented behavior
 
 ### Production configuration
