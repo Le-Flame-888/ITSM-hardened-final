@@ -135,7 +135,36 @@ missing tokens, history scrubbing, mismatched passwords, expired links, rate
 limits and generic request acknowledgement. HTTP responses are mocked in these
 component tests; this is not a real-browser/live-SMTP end-to-end test.
 
-Final command results are recorded below after verification completes.
+Final verification on 2026-09-28:
+
+- `python scripts/verify_postgresql.py`: exit 0; **79 tests passed in 60.336s**
+  against PostgreSQL 15.19 with TLSv1.3 and the restricted application role.
+  Test labels: `authentication.tests`, `authentication.test_security`,
+  `assets.tests`, `assets.test_security`, `audit.tests`, `audit.test_security`,
+  `config.test_security_headers`, `assets.test_postgresql`,
+  `notifications.tests`, `authentication.test_password_reset`.
+  This includes the six configuration tests, queued role/direction changes,
+  concurrent deduplication/worker claims, reset expiry/single use/hash storage,
+  account-neutral responses, login-token revocation, preferences, multipart
+  bodies and simulated SMTP failures. Migration application/checks, migration
+  drift detection, `check --deploy`, static collection and live Gunicorn
+  readiness also passed. Output is saved locally in `email-verification.log`.
+- `npm test` from `frontend`: **6 tests passed**, one test file, 27.71s.
+  The initial sandboxed attempt failed before running tests with `spawn EPERM`;
+  the authorized rerun outside the sandbox passed without source changes.
+- From the project directory:
+  `docker compose -p itsm-pgverify --env-file .env.postgres.local -f docker-compose.yml -f docker-compose.postgres-test.yml build frontend`:
+  exit 0. The Node 22 production stage ran `tsc -b && vite build` successfully.
+  Existing large-chunk and ineffective dynamic-import warnings remain.
+
+Email delivery assertions used Django's in-memory test backend; SMTP failures
+were simulated. No production SMTP connection, authentication or delivery was
+tested. Frontend HTTP responses were mocked.
+
+The working tree was clean at the start of this final verification; the existing
+implementation was already present in commit `1cf0674`. No application code was
+changed and no commit was created during this verification. Only this report was
+updated to finish the interrupted task.
 
 ## Operational limits
 
