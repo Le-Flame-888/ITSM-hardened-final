@@ -1,5 +1,4 @@
 
-````markdown
 # SIGAI — Système Intégré de Gestion des Actifs Informatiques
 
 SIGAI (Système Intégré de Gestion des Actifs Informatiques) est une plateforme web de gestion des actifs informatiques destinée à centraliser le suivi du parc informatique, des utilisateurs, des attributions, des licences et des activités d'audit.
@@ -193,7 +192,7 @@ L'application utilise une architecture séparant clairement le frontend, l'API e
         │     Database     │           │ Cache / Rate     │
         │                  │           │ Limit / Lockout  │
         └──────────────────┘           └──────────────────┘
-````
+```
 
 En production, PostgreSQL et Redis ne sont pas destinés à être exposés directement sur Internet.
 
