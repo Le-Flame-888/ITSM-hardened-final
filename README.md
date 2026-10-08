@@ -138,6 +138,27 @@ Cette fonctionnalité facilite la traçabilité et l'analyse des activités du s
 
 ---
 
+## 📸 Application Screenshots
+
+### Dashboard
+
+Overview of the IT asset management platform, including asset statistics,
+acquisitions, distribution by organizational direction, and configurable widgets.
+
+<p align="center">
+  <img src="screenshots/dashboard.png" alt="IT asset management dashboard" width="100%">
+</p>
+
+### Equipment Age Analysis
+
+Monitoring equipment lifecycle, obsolescence, renewal needs, and equipment age distribution.
+
+<p align="center">
+  <img src="screenshots/equipment-age.png" alt="Equipment age analysis" width="100%">
+</p>
+
+---
+
 # 🏗️ Architecture
 
 L'application utilise une architecture séparant clairement le frontend, l'API et les services de données.
