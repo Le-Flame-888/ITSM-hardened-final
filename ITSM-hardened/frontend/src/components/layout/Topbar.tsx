@@ -1,3 +1,5 @@
+import { usePreferencesStore } from '@/stores/preferencesStore';
+import { toast } from 'sonner';
 import React, { useState } from 'react';
 import { useLocation, Link } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
@@ -8,8 +10,6 @@ import {
   User as UserIcon,
   LogOut,
   Settings,
-  Network,
-  UserPlus,
   Menu,
   Sun,
   Moon
@@ -18,7 +18,8 @@ import { NotificationCenter } from '@/components/common/NotificationCenter';
 
 export const Topbar: React.FC = () => {
   const { user, clearAuth } = useAuthStore();
-  const { setMobileMenuOpen, darkMode, toggleDarkMode } = useUIStore();
+  const { setMobileMenuOpen } = useUIStore();
+  const { darkMode, toggleDarkMode } = usePreferencesStore();
   const location = useLocation();
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -33,6 +34,7 @@ export const Topbar: React.FC = () => {
     if (path === '/licences') return 'Licences';
     if (path === '/users') return 'Utilisateurs';
     if (path === '/audit-logs') return 'Journal d\'Audit';
+    if (path === '/directions') return 'Directions';
     if (path === '/settings') return 'Paramètres';
     if (path === '/stock-situation') return 'Situation Stock';
     if (path === '/equipement-age') return 'Âge des Équipements';
@@ -46,34 +48,34 @@ export const Topbar: React.FC = () => {
   return (
     <header className="h-16 sticky top-0 z-40 w-full bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between px-4 lg:px-6">
       {/* Left: Mobile Menu Button + Page Title */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         <motion.button
           whileHover={{ scale: 1.1 }}
           whileTap={{ scale: 0.95 }}
+          aria-label="Ouvrir la navigation"
           onClick={() => setMobileMenuOpen(true)}
           className="lg:hidden p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-400"
         >
           <Menu size={20} />
         </motion.button>
-        <h1 className="text-lg lg:text-xl font-bold text-gray-900 dark:text-white">{getPageTitle()}</h1>
+        <h1 className="text-sm sm:text-lg lg:text-xl font-bold text-gray-900 dark:text-white truncate">{getPageTitle()}</h1>
       </div>
 
       {/* Right: Icons + Avatar + Customize */}
-      <div className="flex items-center gap-2 lg:gap-3">
+      <div className="flex items-center gap-1 sm:gap-2 lg:gap-3 shrink-0">
         {/* Dark Mode Toggle */}
         <motion.button
           whileHover={{ scale: 1.1 }}
           whileTap={{ scale: 0.95 }}
-          onClick={() => toggleDarkMode()}
+          aria-label="Changer le mode clair ou sombre"
+          onClick={() => {
+            try { toggleDarkMode(); }
+            catch { toast.error('Impossible d’enregistrer le mode d’affichage.'); }
+          }}
           className="h-9 w-9 rounded-lg border border-gray-200 dark:border-gray-700 flex items-center justify-center hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
         >
           {darkMode ? <Sun size={16} className="text-gray-500 dark:text-gray-400" /> : <Moon size={16} className="text-gray-500 dark:text-gray-400" />}
         </motion.button>
-
-        {/* Network Icon */}
-        <button className="h-9 w-9 rounded-lg border border-gray-200 dark:border-gray-700 flex items-center justify-center hover:bg-gray-50 dark:hover:bg-gray-800 hover:border-orange-300 transition-all duration-200 hidden sm:flex">
-          <Network size={16} className="text-gray-500 dark:text-gray-400 hover:text-orange-600" />
-        </button>
 
         {/* Notification Center */}
         <NotificationCenter 
@@ -82,27 +84,16 @@ export const Topbar: React.FC = () => {
           onToggle={() => setNotificationsOpen(!notificationsOpen)} 
         />
 
-        {/* Avatar Stack - Team Members */}
-        <div className="hidden md:flex items-center -space-x-2 mr-1">
-          <div className="h-8 w-8 rounded-full bg-indigo-500 text-white font-bold flex items-center justify-center text-xs border-2 border-white dark:border-gray-900">JD</div>
-          <div className="h-8 w-8 rounded-full bg-amber-500 text-white font-bold flex items-center justify-center text-xs border-2 border-white dark:border-gray-900">AM</div>
-          <div className="h-8 w-8 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 font-bold flex items-center justify-center text-xs border-2 border-white dark:border-gray-900 text-[10px]">+3</div>
-        </div>
-
-        {/* User Profile Button */}
-        <button className="h-9 w-9 rounded-lg border border-gray-200 dark:border-gray-700 flex items-center justify-center hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-          <UserPlus size={16} className="text-gray-500 dark:text-gray-400" />
-        </button>
-
         {/* Customize Widget Button */}
-        <button className="hidden md:flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
+        {location.pathname === '/dashboard' && <button onClick={() => usePreferencesStore.getState().openWidgets(true)} className="flex items-center gap-2 px-2 sm:px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
           <Settings size={14} />
-          <span>Personnaliser Widget</span>
-        </button>
+          <span className="hidden sm:inline">Personnaliser Widget</span><span className="sm:hidden">Widgets</span>
+        </button>}
 
         {/* User Profile Dropdown */}
         <div className="relative">
           <button
+            aria-label="Menu du compte" aria-expanded={profileDropdownOpen}
             onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
             className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
           >

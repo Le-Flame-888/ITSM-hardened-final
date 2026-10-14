@@ -40,7 +40,7 @@ export const changePassword = async (data: { old_password: string; new_password:
 };
 
 export const setupMFA = async () => {
-  const response = await api.post<{ secret: string; provisioning_uri: string }>('auth/mfa/setup/');
+  const response = await api.post<{ secret: string; qr_code: string }>('auth/mfa/setup/');
   return response.data;
 };
 

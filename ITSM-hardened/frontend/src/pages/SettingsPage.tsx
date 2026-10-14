@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import { PALETTES, usePreferencesStore } from '@/stores/preferencesStore';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '@/stores/authStore';
-import { useUIStore } from '@/stores/uiStore';
 import { Settings, Moon, Sun, User, Shield, Bell, Palette, Monitor, Lock, Save, CheckCircle2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Switch } from '@/components/ui/Switch';
@@ -9,32 +9,46 @@ import { toast } from 'sonner';
 
 type SettingsTab = 'profile' | 'appearance' | 'notifications' | 'security';
 
-const SettingsPage: React.FC = () => {
+const SettingsContent: React.FC = () => {
   const { user, updateUser: updateUserLocal } = useAuthStore();
-  const { darkMode, toggleDarkMode } = useUIStore();
   const [activeTab, setActiveTab] = useState<SettingsTab>('profile');
+  const { darkMode, toggleDarkMode, color: selectedColor, previewColor, saveAppearance } = usePreferencesStore();
+  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  const [mfaSetupData, setMfaSetupData] = useState<{ secret: string; provisioning_uri: string } | null>(null);
+  const [mfaSetupData, setMfaSetupData] = useState<{ secret: string; qr_code: string } | null>(null);
   const [mfaToken, setMfaToken] = useState('');
   const [isSettingUpMfa, setIsSettingUpMfa] = useState(false);
   const [isMfaLoading, setIsMfaLoading] = useState(false);
   const [showDisableMfa, setShowDisableMfa] = useState(false);
   const [mfaDisableToken, setMfaDisableToken] = useState('');
 
+  const mfaGeneration = useRef(0);
+  const clearMfaSetup = () => {
+    mfaGeneration.current += 1;
+    setMfaSetupData(null);
+    setIsSettingUpMfa(false);
+    setMfaToken('');
+    setMfaDisableToken('');
+    setIsMfaLoading(false);
+  };
+  useEffect(() => () => { mfaGeneration.current += 1; }, []);
+
   const handleInitiateMFASetup = async () => {
+    const generation = ++mfaGeneration.current;
     setIsMfaLoading(true);
     try {
       const data = await setupMFA();
+      if (generation !== mfaGeneration.current) return;
       setMfaSetupData(data);
       setIsSettingUpMfa(true);
       setMfaToken('');
     } catch (error: any) {
-      console.error('Error setting up MFA:', error);
+      if (generation !== mfaGeneration.current) return;
       const errMsg = error.response?.data?.error || "Erreur lors de l'initialisation du 2FA";
       toast.error(errMsg);
     } finally {
-      setIsMfaLoading(false);
+      if (generation === mfaGeneration.current) setIsMfaLoading(false);
     }
   };
 
@@ -43,22 +57,22 @@ const SettingsPage: React.FC = () => {
       toast.error('Veuillez entrer un code à 6 chiffres');
       return;
     }
+    const generation = mfaGeneration.current;
     setIsMfaLoading(true);
     try {
       await verifyMFA(mfaToken);
+      if (generation !== mfaGeneration.current) return;
+      clearMfaSetup();
       toast.success('Validation à deux facteurs (2FA) activée avec succès !');
       if (user) {
         updateUserLocal({ ...user, mfa_enabled: true });
       }
-      setIsSettingUpMfa(false);
-      setMfaSetupData(null);
-      setMfaToken('');
     } catch (error: any) {
-      console.error('Error verifying MFA:', error);
+      if (generation !== mfaGeneration.current) return;
       const errMsg = error.response?.data?.token || error.response?.data?.error || "Code invalide. Veuillez réessayer.";
       toast.error(errMsg);
     } finally {
-      setIsMfaLoading(false);
+      if (generation === mfaGeneration.current) setIsMfaLoading(false);
     }
   };
 
@@ -77,7 +91,6 @@ const SettingsPage: React.FC = () => {
       setShowDisableMfa(false);
       setMfaDisableToken('');
     } catch (error: any) {
-      console.error('Error disabling MFA:', error);
       const errMsg = error.response?.data?.token || error.response?.data?.error || "Code de validation invalide.";
       toast.error(errMsg);
     } finally {
@@ -107,7 +120,15 @@ const SettingsPage: React.FC = () => {
   const handleSave = async () => {
     if (!user?.id) return;
 
+    setSaving(true);
+    setSaved(false);
     try {
+      if (activeTab === 'appearance') {
+        saveAppearance();
+        setSaved(true);
+        toast.success('Apparence enregistrée');
+        return;
+      }
       // Update profile and notification settings on backend
       const updatedUser = await updateUser(user.id.toString(), {
         nom: profileForm.nom,
@@ -127,6 +148,8 @@ const SettingsPage: React.FC = () => {
     } catch (error) {
       console.error('Error updating settings:', error);
       toast.error('Erreur lors de la mise à jour des paramètres');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -173,7 +196,12 @@ const SettingsPage: React.FC = () => {
               return (
                 <button
                   key={tab.key}
-                  onClick={() => setActiveTab(tab.key)}
+                  onClick={() => {
+                    setActiveTab(tab.key);
+                    if (tab.key !== 'security') {
+                      clearMfaSetup();
+                    }
+                  }}
                   className={cn(
                     "flex items-center space-x-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-all whitespace-nowrap",
                     activeTab === tab.key
@@ -262,9 +290,14 @@ const SettingsPage: React.FC = () => {
                       </div>
                     </div>
                     <Switch 
+                      aria-label="Mode sombre"
                       checked={darkMode} 
-                      onChange={() => toggleDarkMode()}
-                      onColor="bg-indigo-600"
+                      onChange={() => {
+                        setSaved(false);
+                        try { toggleDarkMode(); }
+                        catch { toast.error('Impossible d’enregistrer le mode d’affichage.'); }
+                      }}
+                      onColor="bg-orange-500"
                     />
                   </div>
 
@@ -284,15 +317,17 @@ const SettingsPage: React.FC = () => {
                       <Palette size={20} className="text-violet-500" />
                       <div>
                         <p className="font-semibold text-sm text-gray-900 dark:text-white">Thème de couleur</p>
-                        <p className="text-xs text-gray-500 dark:text-gray-400">Slate Navy — Government Intelligence</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">{PALETTES.find(palette => palette.id === selectedColor)?.label}</p>
                       </div>
                     </div>
                     <div className="flex space-x-2">
-                      {['#0F172A', '#1E293B', '#F97316', '#3B82F6', '#10B981', '#8B5CF6'].map(color => (
-                        <div
-                          key={color}
+                      {PALETTES.map(palette => (
+                        <button
+                          type="button" key={palette.id} aria-label={palette.label}
+                          aria-pressed={selectedColor === palette.id}
+                          onClick={() => { previewColor(palette.id); setSaved(false); }}
                           className="h-8 w-8 rounded-lg border-2 border-white dark:border-gray-700 shadow-sm"
-                          style={{ backgroundColor: color }}
+                          style={{ backgroundColor: palette.id, outline: selectedColor === palette.id ? '3px solid var(--accent-text)' : undefined }}
                         />
                       ))}
                     </div>
@@ -473,9 +508,7 @@ const SettingsPage: React.FC = () => {
                                 <div className="flex flex-col sm:flex-row items-center gap-4 bg-gray-50 dark:bg-gray-900/50 p-3 rounded-lg border border-gray-100 dark:border-gray-850">
                                   <div className="bg-white p-2 rounded-lg border border-gray-200">
                                     <img
-                                      src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(
-                                        mfaSetupData.provisioning_uri
-                                      )}`}
+                                      src={mfaSetupData.qr_code}
                                       alt="MFA QR Code"
                                       className="h-32 w-32 object-contain"
                                     />
@@ -511,9 +544,7 @@ const SettingsPage: React.FC = () => {
                                     </button>
                                     <button
                                       onClick={() => {
-                                        setIsSettingUpMfa(false);
-                                        setMfaSetupData(null);
-                                        setMfaToken('');
+                                        clearMfaSetup();
                                       }}
                                       className="px-3 py-2 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-semibold hover:bg-gray-200 transition-colors cursor-pointer"
                                     >
@@ -539,9 +570,12 @@ const SettingsPage: React.FC = () => {
               </div>
             )}
 
+            {activeTab === 'security' && isMfaLoading && !isSettingUpMfa &&
+              <button type="button" onClick={clearMfaSetup}>Annuler la configuration</button>}
             {/* Save Button */}
             <div className="p-4 border-t border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/50 flex justify-end">
               <button
+                disabled={saving}
                 onClick={handleSave}
                 className={cn(
                   "flex items-center space-x-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition-all shadow-sm",
@@ -568,6 +602,12 @@ const SettingsPage: React.FC = () => {
       </div>
     </div>
   );
+};
+
+const SettingsPage: React.FC = () => {
+  const { user } = useAuthStore();
+  // Account changes discard all form and enrollment state, including pending responses.
+  return <SettingsContent key={user?.id ?? 'anonymous'} />;
 };
 
 export default SettingsPage;

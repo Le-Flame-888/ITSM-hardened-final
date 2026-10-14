@@ -3,6 +3,47 @@
 
 @variant dark (&:where(.dark, .dark *));
 
+/* Existing orange utilities are the application's accent tokens. */
+@theme inline {
+  --color-orange-50: color-mix(in srgb, var(--accent) 8%, white);
+  --color-orange-100: color-mix(in srgb, var(--accent) 15%, white);
+  --color-orange-200: color-mix(in srgb, var(--accent) 25%, white);
+  --color-orange-300: var(--accent-dark-text);
+  --color-orange-400: var(--accent-dark-text);
+  --color-orange-500: var(--accent);
+  --color-orange-600: var(--accent-text);
+  --color-orange-700: color-mix(in srgb, var(--accent) 85%, black);
+  --color-orange-800: color-mix(in srgb, var(--accent) 65%, black);
+  --color-orange-900: color-mix(in srgb, var(--accent) 45%, black);
+}
+:root {
+  --accent: #c2410c;
+  --accent-text: #c2410c;
+  --accent-dark-text: #fdba74;
+  --color-accent: var(--accent);
+  --color-border: #d1d5db;
+  --color-surface: #fff;
+  --color-foreground: #111827;
+  --color-muted-foreground: #64748b;
+}
+.dark {
+  --color-border: #374151;
+  --color-surface: #111827;
+  --color-foreground: #f1f5f9;
+}
+.dark .text-orange-500, .dark .text-orange-600,
+.dark [class~="dark:text-orange-500"], .dark [class~="dark:text-orange-600"] { color: var(--accent-dark-text); }
+.accent-button, button.bg-gray-900, a.bg-gray-900 { background: var(--accent); color: white; }
+.dark button[class~="dark:bg-orange-500"] { color: white; }
+.accent-button:hover, button.bg-gray-900:hover, a.bg-gray-900:hover { filter: brightness(0.9); }
+.accent-button:disabled { opacity: 0.6; cursor: wait; }
+:where(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 3px;
+}
+input[type="checkbox"] { accent-color: var(--accent); }
+.dark :where(button, a, input, select, textarea):focus-visible { outline-color: var(--accent-dark-text); }
+
 @layer base {
   html {
     color-scheme: light;
@@ -144,7 +185,7 @@
 
 .form-input:focus {
   border-color: var(--color-accent);
-  box-shadow: 0 0 0 2px rgba(255, 77, 0, 0.15);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
 /* Mockup-style card */

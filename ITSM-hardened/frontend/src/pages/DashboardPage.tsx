@@ -1,3 +1,4 @@
+import { usePreferencesStore } from '@/stores/preferencesStore';
 import React from 'react';
 import {
   useDashboardStats,
@@ -25,9 +26,11 @@ import { DonutChart } from '@/components/charts/DonutChart';
 import { exportExcel } from '@/api/assets';
 import { toast } from 'sonner';
 
-const COLORS = ['#FF4D00', '#FF6B35', '#22C55E', '#EF4444', '#9CA3AF', '#6B7280'];
+const COLORS = ['var(--accent)', '#FF6B35', '#22C55E', '#EF4444', '#9CA3AF', '#6B7280'];
 
 const DashboardPage: React.FC = () => {
+  const { widgets, openWidgets } = usePreferencesStore();
+  const kpiIds = ['total', 'stock', 'assigned', 'faulty', 'reformed', 'warranty'];
   const { data: stats, isLoading: statsLoading } = useDashboardStats();
   const { data: typeData } = useParcParType();
   const { data: directionData } = useParcParDirection();
@@ -148,7 +151,7 @@ const DashboardPage: React.FC = () => {
           ))}
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">
-          <button className="flex items-center gap-2 px-3 sm:px-4 py-2 border border-dashed border-gray-300 dark:border-gray-700 rounded-lg text-xs sm:text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800 transition-all">
+          <button onClick={() => openWidgets(true)} className="flex items-center gap-2 px-3 sm:px-4 py-2 border border-dashed border-gray-300 dark:border-gray-700 rounded-lg text-xs sm:text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800 transition-all">
             <Key size={14} />
             <span className="hidden sm:inline">Ajouter Widget</span>
             <span className="sm:hidden">Ajouter</span>
@@ -170,11 +173,12 @@ const DashboardPage: React.FC = () => {
       {/* Overview Tab Content */}
       {activeTab === 'overview' && (
         <div>
+          {widgets.length === 0 && <p className="p-5 text-gray-600 dark:text-gray-300">Aucun widget sélectionné. Utilisez « Ajouter Widget » pour personnaliser votre tableau de bord.</p>}
           {/* KPI Bento Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {kpis.slice(0, 4).map((kpi, i) => (
+            {kpis.filter((_, index) => widgets.includes(kpiIds[index])).map((kpi, i) => (
               <KpiCard
-                key={i}
+                key={kpi.label}
                 label={kpi.label}
                 value={kpi.value}
                 icon={kpi.icon}
@@ -190,7 +194,7 @@ const DashboardPage: React.FC = () => {
         
 
         {/* Analytics Bar Chart */}
-        <motion.div
+        {widgets.includes('acquisitions') && <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.4, delay: 0.3, ease: "easeOut" }}
@@ -244,7 +248,7 @@ const DashboardPage: React.FC = () => {
                         className="w-full rounded-t-lg transition-all cursor-pointer hover:opacity-80"
                         style={{
                           height: `${Math.max(height, item.count > 0 ? 4 : 2)}px`,
-                          background: item.count > 0 ? '#FF4D00' : (document.documentElement.classList.contains('dark') ? '#1F2937' : '#F3F4F6')
+                          background: item.count > 0 ? 'var(--accent)' : (document.documentElement.classList.contains('dark') ? '#1F2937' : '#F3F4F6')
                         }}
                       />
                       <span className="text-[10px] text-gray-400 dark:text-gray-500 font-medium">{item.monthName}</span>
@@ -254,11 +258,11 @@ const DashboardPage: React.FC = () => {
               })()}
             </div>
           </div>
-        </motion.div>
+        </motion.div>}
 
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-3">
+          <div className={cn("grid grid-cols-1 gap-3", widgets.includes('directions') && widgets.includes('distribution') && "lg:grid-cols-[1fr_340px]")}>
             {/* Heatmap Card */}
-            <motion.div
+            {widgets.includes('directions') && <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, delay: 0.4, ease: "easeOut" }}
@@ -285,7 +289,7 @@ const DashboardPage: React.FC = () => {
                             className="h-full rounded-lg transition-all"
                             style={{
                               width: `${percentage}%`,
-                              backgroundColor: colors[colorIdx]
+                              backgroundColor: 'var(--accent)', opacity: 0.4 + colorIdx * 0.15
                             }}
                           />
                         </div>
@@ -299,10 +303,10 @@ const DashboardPage: React.FC = () => {
                   </div>
                 )}
               </div>
-            </motion.div>
+            </motion.div>}
 
             {/* Total Card with Pie Chart */}
-            <motion.div
+            {widgets.includes('distribution') && <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, delay: 0.5, ease: "easeOut" }}
@@ -341,7 +345,7 @@ const DashboardPage: React.FC = () => {
                   />
                 </div>
               </div>
-            </motion.div>
+            </motion.div>}
           </div>
         </div>
       )}

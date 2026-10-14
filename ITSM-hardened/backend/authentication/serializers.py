@@ -190,7 +190,7 @@ class MFASetupSerializer(serializers.Serializer):
     """Serializer for MFA setup - generates a secret and QR code URI"""
     def to_representation(self, instance):
         user = self.context['request'].user
-        secret = user.generate_mfa_secret()
+        secret = user.mfa_secret or user.generate_mfa_secret()
         
         # Generate QR code URI for authenticator apps
         totp = user.get_mfa_totp()
@@ -199,9 +199,10 @@ class MFASetupSerializer(serializers.Serializer):
             issuer_name='SIGAI - Ministry of Tourism'
         )
         
+        from authentication.qr import provisioning_qr_data_url
         return {
             'secret': secret,
-            'provisioning_uri': provisioning_uri,
+            'qr_code': provisioning_qr_data_url(provisioning_uri),
             'message': 'Scan this QR code with your authenticator app'
         }
 
@@ -219,7 +220,7 @@ class MFAVerifySerializer(serializers.Serializer):
     def save(self):
         user = self.context['request'].user
         user.mfa_enabled = True
-        user.save()
+        user.save(update_fields=['mfa_enabled'])
         return user
 
 

@@ -1,3 +1,4 @@
+from django.db import transaction
 from rest_framework import status, viewsets, permissions, throttling, serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -178,7 +179,10 @@ class MFASetupView(APIView):
     """
     permission_classes = [permissions.IsAuthenticated, IsAdminUser]
     
+    @transaction.atomic
     def post(self, request):
+        # Serialize all enrollment mutations against the current database state.
+        request.user = User.objects.select_for_update().get(pk=request.user.pk)
         # Only allow administrators to setup MFA
         if request.user.role not in ['super_admin', 'it_admin']:
             return Response(
@@ -186,8 +190,11 @@ class MFASetupView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
         
+        if request.user.mfa_enabled:
+            return Response({'error': 'Le 2FA est déjà activé. Désactivez-le avec un code valide avant de le reconfigurer.'}, status=status.HTTP_400_BAD_REQUEST)
         serializer = MFASetupSerializer(request.user, context={'request': request})
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        return Response(serializer.data, status=status.HTTP_200_OK,
+                        headers={'Cache-Control': 'no-store', 'Pragma': 'no-cache'})
 
 
 class MFAVerifyView(APIView):
@@ -196,7 +203,10 @@ class MFAVerifyView(APIView):
     """
     permission_classes = [permissions.IsAuthenticated, IsAdminUser]
     
+    @transaction.atomic
     def post(self, request):
+        # Serialize all enrollment mutations against the current database state.
+        request.user = User.objects.select_for_update().get(pk=request.user.pk)
         # Only allow administrators to verify MFA
         if request.user.role not in ['super_admin', 'it_admin']:
             return Response(
@@ -224,7 +234,10 @@ class MFADisableView(APIView):
     """
     permission_classes = [permissions.IsAuthenticated, IsAdminUser]
 
+    @transaction.atomic
     def post(self, request):
+        # Serialize all enrollment mutations against the current database state.
+        request.user = User.objects.select_for_update().get(pk=request.user.pk)
         # Only allow administrators to disable MFA
         if request.user.role not in ['super_admin', 'it_admin']:
             return Response(

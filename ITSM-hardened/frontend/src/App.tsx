@@ -9,6 +9,9 @@ import { cn } from '@/lib/utils';
 import { useEffect } from 'react';
 
 // Lazy load pages for better performance
+import DirectionsPage from '@/pages/DirectionsPage';
+import { usePreferencesStore } from '@/stores/preferencesStore';
+import { WidgetPicker } from '@/components/common/WidgetPicker';
 import LoginPage from '@/pages/LoginPage';
 import RegisterPage from '@/pages/RegisterPage';
 import ForgotPasswordPage from '@/pages/ForgotPasswordPage';
@@ -30,6 +33,10 @@ import ArchivePage from '@/pages/ArchivePage';
 import PVGarantiePage from '@/pages/PVGarantiePage';
 
 const MainLayout = () => {
+  const { user } = useAuthStore();
+  useEffect(() => {
+    usePreferencesStore.getState().load(user?.id ?? null);
+  }, [user?.id]);
   const { sidebarCollapsed } = useUIStore();
   const { isSessionExpired, clearAuth } = useAuthStore();
 
@@ -67,6 +74,7 @@ const MainLayout = () => {
         </footer>
       </div>
       <CommandPalette />
+      <WidgetPicker />
     </div>
   );
 };
@@ -96,6 +104,7 @@ function App() {
         <Route path="/licences" element={<LicencesPage />} />
         <Route path="/users" element={<UsersPage />} />
         <Route path="/audit-logs" element={<AuditLogsPage />} />
+        <Route path="/directions" element={<DirectionsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/stock-situation" element={<StockSituationPage />} />
         <Route path="/equipement-age" element={<EquipementAgePage />} />
