@@ -3,6 +3,7 @@ SIGAI — Development Settings
 DEBUG=True, SQLite, permissive CORS, verbose logging.
 """
 
+from decouple import config
 from .base import *  # noqa: F401,F403
 
 # ---------------------------------------------------------------------------
@@ -42,9 +43,9 @@ REST_FRAMEWORK['DEFAULT_RENDERER_CLASSES'] = (
 )
 
 # ---------------------------------------------------------------------------
-# Email — Console backend for development
+# Email — Console backend by default in development; override via EMAIL_BACKEND
 # ---------------------------------------------------------------------------
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+EMAIL_BACKEND = config('EMAIL_BACKEND', default='django.core.mail.backends.console.EmailBackend')
 
 # ---------------------------------------------------------------------------
 # Disable throttling in development

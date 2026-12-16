@@ -113,9 +113,8 @@ export const Sidebar: React.FC = () => {
         }}
         transition={{ duration: 0.3, ease: "easeInOut" }}
         className={cn(
-          "h-screen fixed left-0 top-0 bg-white dark:bg-gray-900 shadow-sm flex flex-col overflow-hidden",
+          "h-screen fixed left-0 top-0 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 flex flex-col overflow-hidden",
           "z-40 lg:z-30",
-          "lg:rounded-2xl lg:m-3 lg:shadow-sm dark:border dark:border-gray-800",
           mobileMenuOpen ? "w-64 z-50" : ""
         )}
       >

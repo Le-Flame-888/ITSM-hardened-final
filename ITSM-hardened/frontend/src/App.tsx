@@ -61,8 +61,7 @@ const MainLayout = () => {
       <div
         className={cn(
           "transition-all duration-300 min-h-screen flex flex-col",
-          "lg:pl-[264px]",
-          sidebarCollapsed ? "lg:pl-[76px]" : ""
+          sidebarCollapsed ? "lg:pl-[68px]" : "lg:pl-[240px]"
         )}
       >
         <Topbar />
